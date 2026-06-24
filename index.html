@@ -1,0 +1,1516 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>水印工坊 — 批量图片水印工具</title>
+
+<!-- ============================================================
+  设计系统 · Clean Modern
+  配色：暖灰底 + 纯白卡片 + 石板蓝 accent
+  字体：PingFang SC 优先，系统字体栈
+  哲学：克制装饰，让图片成为焦点
+============================================================ -->
+
+<style>
+/* ── Reset & Base ── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #F0EEEB;
+  --surface:   #FFFFFF;
+  --border:    #E6E4E1;
+  --text:      #2C2C2C;
+  --text-dim:  #8A8A8A;
+  --accent:    #5B7B9A;
+  --accent-hover: #4A6A8A;
+  --accent-subtle: #EEF2F5;
+  --danger:    #C45A5A;
+  --danger-hover: #B04A4A;
+  --success:   #5A9A7E;
+  --radius-sm: 6px;
+  --radius:    10px;
+  --radius-lg: 14px;
+  --shadow-sm: 0 1px 3px rgba(0,0,0,0.06);
+  --shadow:    0 2px 12px rgba(0,0,0,0.06);
+  --shadow-lg: 0 8px 32px rgba(0,0,0,0.10);
+  --font:      -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", monospace;
+  --transition: 180ms ease;
+}
+
+html { font-size: 15px; }
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* ── Layout ── */
+.app {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  grid-template-rows: auto 1fr auto;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ── Header ── */
+.header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 28px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  z-index: 10;
+}
+.header-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.header-logo {
+  width: 28px; height: 28px;
+  background: var(--accent);
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 14px;
+}
+.header-actions { display: flex; gap: 8px; }
+
+/* ── Sidebar ── */
+.sidebar {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.sidebar-section {
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--border);
+}
+.sidebar-section:last-child { border-bottom: none; }
+.section-title {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+  margin-bottom: 14px;
+  font-weight: 500;
+}
+
+/* ── Upload Zone ── */
+.upload-zone {
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 28px 20px;
+  text-align: center;
+  cursor: pointer;
+  transition: all var(--transition);
+  background: var(--bg);
+}
+.upload-zone:hover, .upload-zone.drag-over {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+}
+.upload-zone.drag-over { border-style: solid; }
+.upload-icon {
+  font-size: 2rem;
+  margin-bottom: 8px;
+  display: block;
+  opacity: 0.7;
+}
+.upload-text {
+  font-size: 0.9rem;
+  color: var(--text-dim);
+  line-height: 1.5;
+}
+.upload-text strong { color: var(--accent); font-weight: 500; }
+
+/* ── File List ── */
+.file-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.file-item {
+  position: relative;
+  width: 60px; height: 60px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: border-color var(--transition);
+  flex-shrink: 0;
+}
+.file-item.active { border-color: var(--accent); }
+.file-item img { width: 100%; height: 100%; object-fit: cover; }
+.file-item .remove-btn {
+  position: absolute;
+  top: 2px; right: 2px;
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  background: rgba(0,0,0,0.55);
+  color: #fff;
+  border: none;
+  font-size: 10px;
+  cursor: pointer;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.file-item:hover .remove-btn { display: flex; }
+.file-count {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  margin-top: 8px;
+}
+
+/* ── Form Controls ── */
+.form-group { margin-bottom: 14px; }
+.form-group:last-child { margin-bottom: 0; }
+.form-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  font-weight: 500;
+  margin-bottom: 5px;
+  color: var(--text);
+}
+.form-label .val {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  font-weight: 400;
+}
+input[type="text"],
+input[type="number"],
+select {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  transition: border-color var(--transition);
+  outline: none;
+}
+input:focus, select:focus { border-color: var(--accent); }
+input[type="range"] {
+  width: 100%;
+  height: 4px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: var(--border);
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  border: 2px solid #fff;
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--transition);
+}
+input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+input[type="color"] {
+  width: 32px; height: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  padding: 2px;
+  background: var(--bg);
+}
+.color-row { display: flex; align-items: center; gap: 8px; }
+.color-row input[type="text"] { flex: 1; }
+
+/* ── Position Grid ── */
+.position-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  width: 100%;
+  max-width: 160px;
+}
+.pos-cell {
+  aspect-ratio: 1;
+  border: 1.5px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all var(--transition);
+  background: var(--bg);
+}
+.pos-cell:hover { border-color: var(--accent); }
+.pos-cell.active { background: var(--accent); border-color: var(--accent); }
+
+/* ── Toggle ── */
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.toggle {
+  position: relative;
+  width: 42px; height: 24px;
+  border-radius: 12px;
+  background: var(--border);
+  cursor: pointer;
+  transition: background var(--transition);
+  border: none;
+  outline: none;
+}
+.toggle.on { background: var(--accent); }
+.toggle::after {
+  content: '';
+  position: absolute;
+  top: 3px; left: 3px;
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform var(--transition);
+  box-shadow: var(--shadow-sm);
+}
+.toggle.on::after { transform: translateX(18px); }
+
+/* ── Main Preview ── */
+.main-area {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  overflow: hidden;
+}
+.preview-container {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  position: relative;
+  overflow: hidden;
+}
+.preview-wrapper {
+  position: relative;
+  max-width: 100%;
+  max-height: 100%;
+  box-shadow: var(--shadow-lg);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: #fff;
+}
+.preview-wrapper canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+}
+.preview-placeholder {
+  text-align: center;
+  color: var(--text-dim);
+  user-select: none;
+}
+.preview-placeholder .icon { font-size: 3.5rem; display: block; margin-bottom: 14px; opacity: 0.5; }
+.preview-placeholder .text { font-size: 0.95rem; line-height: 1.6; }
+
+/* ── Thumbnail Strip ── */
+.thumbnail-strip {
+  display: flex;
+  gap: 8px;
+  padding: 12px 28px;
+  overflow-x: auto;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  min-height: 80px;
+  align-items: center;
+}
+.thumb-item {
+  width: 56px; height: 56px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  cursor: pointer;
+  border: 2px solid transparent;
+  flex-shrink: 0;
+  transition: border-color var(--transition);
+}
+.thumb-item.active { border-color: var(--accent); }
+.thumb-item img { width: 100%; height: 100%; object-fit: cover; }
+
+/* ── Bottom Bar ── */
+.bottom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 28px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  gap: 12px;
+}
+.bottom-bar .info {
+  font-size: 0.82rem;
+  color: var(--text-dim);
+}
+
+/* ── Buttons ── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  border: none;
+  font-family: var(--font);
+  transition: all var(--transition);
+  white-space: nowrap;
+  outline: none;
+}
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+}
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-secondary {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.btn-secondary:hover { background: var(--border); }
+.btn-ghost {
+  background: transparent;
+  color: var(--text-dim);
+  padding: 6px 10px;
+  font-size: 0.8rem;
+}
+.btn-ghost:hover { color: var(--text); background: var(--bg); }
+.btn-danger {
+  background: transparent;
+  color: var(--danger);
+  padding: 4px 8px;
+  font-size: 0.75rem;
+}
+.btn-danger:hover { background: #FDF0F0; }
+.btn-lg { padding: 10px 22px; font-size: 0.9rem; }
+
+/* ── Modal ── */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  backdrop-filter: blur(4px);
+  animation: fadeIn 150ms ease;
+}
+.modal {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 28px;
+  width: 420px;
+  max-width: 90vw;
+  box-shadow: var(--shadow-lg);
+  animation: slideUp 200ms ease;
+}
+.modal h3 {
+  font-size: 1.05rem;
+  margin-bottom: 18px;
+  font-weight: 600;
+}
+.modal-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+/* ── Progress ── */
+.progress-bar-wrap {
+  width: 100%;
+  height: 4px;
+  background: var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+.progress-bar-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 2px;
+  transition: width 120ms ease;
+  width: 0%;
+}
+
+/* ── Toast ── */
+.toast {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--text);
+  color: #fff;
+  padding: 10px 22px;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  z-index: 200;
+  animation: toastIn 250ms ease, toastOut 250ms ease 2s forwards;
+  pointer-events: none;
+}
+.toast.success { background: var(--success); }
+.toast.error { background: var(--danger); }
+@keyframes toastIn { from { opacity: 0; transform: translateX(-50%) translateY(10px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+@keyframes toastOut { from { opacity: 1; } to { opacity: 0; } }
+
+/* ── Empty State ── */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  color: var(--text-dim);
+  text-align: center;
+}
+
+/* ── Template List ── */
+.template-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--transition);
+  font-size: 0.85rem;
+}
+.template-item:hover { background: var(--bg); }
+.template-item .name { font-weight: 500; }
+.template-item .actions { display: flex; gap: 4px; opacity: 0; transition: opacity var(--transition); }
+.template-item:hover .actions { opacity: 1; }
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #ccc; }
+
+/* ── Responsive ── */
+@media (max-width: 860px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto auto; }
+  .sidebar { border-right: none; border-bottom: 1px solid var(--border); max-height: 45vh; }
+  .preview-container { padding: 16px; }
+  .thumbnail-strip { padding: 8px 16px; }
+  .bottom-bar { flex-wrap: wrap; padding: 10px 16px; }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- ═══ Header ═══ -->
+  <header class="header">
+    <div class="header-brand">
+      <div class="header-logo">W</div>
+      <span>水印工坊</span>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-ghost" id="btnReset" title="清空所有图片和设置">清空重置</button>
+    </div>
+  </header>
+
+  <!-- ═══ Sidebar ═══ -->
+  <aside class="sidebar" id="sidebar">
+    <!-- Upload -->
+    <div class="sidebar-section">
+      <div class="section-title">📁 图片上传</div>
+      <div class="upload-zone" id="uploadZone">
+        <span class="upload-icon">🖼️</span>
+        <div class="upload-text">
+          <strong>拖拽图片到此处</strong><br>或点击选择文件
+        </div>
+      </div>
+      <input type="file" id="fileInput" multiple accept="image/*" hidden>
+      <div class="file-list" id="fileList"></div>
+      <div class="file-count" id="fileCount"></div>
+    </div>
+
+    <!-- Watermark Editor -->
+    <div class="sidebar-section">
+      <div class="section-title">✏️ 水印编辑</div>
+
+      <div class="form-group">
+        <label class="form-label">文字内容</label>
+        <input type="text" id="wmText" value="样片" maxlength="50" placeholder="输入水印文字">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">字体</label>
+        <select id="wmFont"></select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">
+          <span>字号</span>
+          <span class="val" id="valSize">48px</span>
+        </label>
+        <input type="range" id="wmSize" min="12" max="200" value="48">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">颜色</label>
+        <div class="color-row">
+          <input type="color" id="wmColor" value="#ffffff">
+          <input type="text" id="wmColorHex" value="#FFFFFF" maxlength="7" placeholder="#FFFFFF">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">
+          <span>透明度</span>
+          <span class="val" id="valOpacity">0.50</span>
+        </label>
+        <input type="range" id="wmOpacity" min="1" max="100" value="50">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">
+          <span>旋转角度</span>
+          <span class="val" id="valRotation">-30°</span>
+        </label>
+        <input type="range" id="wmRotation" min="-180" max="180" value="-30">
+      </div>
+
+      <div class="form-group">
+        <div class="toggle-row">
+          <label class="form-label" style="margin-bottom:0">平铺水印</label>
+          <button class="toggle on" id="toggleTile"></button>
+        </div>
+      </div>
+
+      <div id="tileSettings">
+        <div class="form-group">
+          <label class="form-label">
+            <span>水平间距</span>
+            <span class="val" id="valSpacingX">200px</span>
+          </label>
+          <input type="range" id="wmSpacingX" min="50" max="500" value="200">
+        </div>
+        <div class="form-group">
+          <label class="form-label">
+            <span>垂直间距</span>
+            <span class="val" id="valSpacingY">200px</span>
+          </label>
+          <input type="range" id="wmSpacingY" min="50" max="500" value="200">
+        </div>
+      </div>
+
+      <div id="singleSettings" style="display:none">
+        <div class="form-group">
+          <label class="form-label">水印位置</label>
+          <div class="position-grid" id="positionGrid">
+            <div class="pos-cell" data-pos="topLeft"></div>
+            <div class="pos-cell" data-pos="topCenter"></div>
+            <div class="pos-cell" data-pos="topRight"></div>
+            <div class="pos-cell" data-pos="centerLeft"></div>
+            <div class="pos-cell active" data-pos="center"></div>
+            <div class="pos-cell" data-pos="centerRight"></div>
+            <div class="pos-cell" data-pos="bottomLeft"></div>
+            <div class="pos-cell" data-pos="bottomCenter"></div>
+            <div class="pos-cell" data-pos="bottomRight"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Templates -->
+    <div class="sidebar-section">
+      <div class="section-title">📦 水印模板</div>
+      <div id="templateList">
+        <div class="empty-state" style="padding:16px; font-size:0.82rem;">暂无保存的模板</div>
+      </div>
+      <button class="btn btn-secondary" id="btnSaveTemplate" style="width:100%;margin-top:10px;justify-content:center;">
+        ＋ 保存当前设置为模板
+      </button>
+    </div>
+  </aside>
+
+  <!-- ═══ Main Preview Area ═══ -->
+  <main class="main-area">
+    <div class="preview-container" id="previewContainer">
+      <div class="preview-placeholder" id="placeholder">
+        <span class="icon">🖼️</span>
+        <div class="text">
+          拖拽图片到左侧上传区<br>或直接拖到此处开始
+        </div>
+      </div>
+      <div class="preview-wrapper" id="previewWrapper" style="display:none">
+        <canvas id="previewCanvas"></canvas>
+      </div>
+    </div>
+
+    <!-- Thumbnail Strip -->
+    <div class="thumbnail-strip" id="thumbnailStrip">
+      <span style="font-size:0.8rem;color:var(--text-dim);white-space:nowrap;">暂无图片</span>
+    </div>
+
+    <!-- Bottom Bar -->
+    <div class="bottom-bar">
+      <span class="info" id="statusInfo">准备就绪</span>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-secondary" id="btnTogglePreview" disabled>查看原图</button>
+        <button class="btn btn-primary btn-lg" id="btnDownload" disabled>⬇ 下载全部水印图</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Toast container -->
+<div id="toastContainer"></div>
+
+<!-- CDN Dependencies -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js">
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js">
+</script>
+
+<script>
+// ============================================================
+//  水印工坊 · Watermark Studio
+//  纯前端批量图片水印工具
+//  所有图片处理在浏览器本地完成，不上传任何数据
+// ============================================================
+
+// ── DOM refs ──
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
+
+const dom = {
+  uploadZone: $('#uploadZone'),
+  fileInput: $('#fileInput'),
+  fileList: $('#fileList'),
+  fileCount: $('#fileCount'),
+  previewContainer: $('#previewContainer'),
+  previewWrapper: $('#previewWrapper'),
+  previewCanvas: $('#previewCanvas'),
+  placeholder: $('#placeholder'),
+  thumbnailStrip: $('#thumbnailStrip'),
+  statusInfo: $('#statusInfo'),
+  btnDownload: $('#btnDownload'),
+  btnTogglePreview: $('#btnTogglePreview'),
+  btnReset: $('#btnReset'),
+  btnSaveTemplate: $('#btnSaveTemplate'),
+  templateList: $('#templateList'),
+  toastContainer: $('#toastContainer'),
+  // Watermark controls
+  wmText: $('#wmText'),
+  wmFont: $('#wmFont'),
+  wmSize: $('#wmSize'),
+  wmColor: $('#wmColor'),
+  wmColorHex: $('#wmColorHex'),
+  wmOpacity: $('#wmOpacity'),
+  wmRotation: $('#wmRotation'),
+  toggleTile: $('#toggleTile'),
+  tileSettings: $('#tileSettings'),
+  singleSettings: $('#singleSettings'),
+  wmSpacingX: $('#wmSpacingX'),
+  wmSpacingY: $('#wmSpacingY'),
+  positionGrid: $('#positionGrid'),
+  // Value displays
+  valSize: $('#valSize'),
+  valOpacity: $('#valOpacity'),
+  valRotation: $('#valRotation'),
+  valSpacingX: $('#valSpacingX'),
+  valSpacingY: $('#valSpacingY'),
+};
+
+// ── State ──
+const state = {
+  images: [],            // { id, file, name, width, height, format, dataUrl }
+  activeIndex: 0,
+  // Watermark config
+  wm: {
+    text: '样片',
+    font: 'PingFang SC, system-ui',
+    fontSize: 48,
+    color: '#ffffff',
+    opacity: 0.5,
+    rotation: -30,
+    tiled: true,
+    spacingX: 200,
+    spacingY: 200,
+    position: 'center',  // for non-tiled mode
+  },
+  templates: [],
+  showOriginal: false,   // toggle preview between original & watermarked
+  processing: false,
+};
+
+// ── Available Fonts ──
+const FONT_LIST = [
+  { name: '系统默认', value: 'PingFang SC, system-ui' },
+  { name: '苹方', value: '"PingFang SC", "Microsoft YaHei", sans-serif' },
+  { name: '黑体', value: '"Heiti SC", "SimHei", sans-serif' },
+  { name: '宋体', value: '"Songti SC", "SimSun", serif' },
+  { name: '楷体', value: '"Kaiti SC", "KaiTi", serif' },
+  { name: '微软雅黑', value: '"Microsoft YaHei", sans-serif' },
+  { name: 'Arial', value: 'Arial, sans-serif' },
+  { name: 'Helvetica', value: '"Helvetica Neue", Helvetica, sans-serif' },
+  { name: 'Georgia', value: 'Georgia, "Times New Roman", serif' },
+  { name: 'Impact', value: 'Impact, "Arial Black", sans-serif' },
+];
+
+// ── Constants ──
+const STORAGE_KEY_TEMPLATES = 'wm_templates';
+const STORAGE_KEY_SETTINGS = 'wm_last_settings';
+
+// ============================================================
+//  INIT
+// ============================================================
+function init() {
+  buildFontList();
+  loadFromStorage();
+  bindEvents();
+  updateUI();
+  renderTemplates();
+}
+
+function buildFontList() {
+  dom.wmFont.innerHTML = FONT_LIST.map(f =>
+    `<option value="${f.value}" ${state.wm.font === f.value ? 'selected' : ''}>${f.name}</option>`
+  ).join('');
+}
+
+function loadFromStorage() {
+  // Load templates
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_TEMPLATES);
+    if (raw) state.templates = JSON.parse(raw);
+  } catch(e) { state.templates = []; }
+
+  // Load last settings
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_SETTINGS);
+    if (raw) {
+      const saved = JSON.parse(raw);
+      Object.assign(state.wm, saved);
+    }
+  } catch(e) { /* keep defaults */ }
+
+  // Apply loaded settings to UI
+  syncSettingsToUI();
+}
+
+function syncSettingsToUI() {
+  dom.wmText.value = state.wm.text;
+  dom.wmFont.value = state.wm.font;
+  dom.wmSize.value = state.wm.fontSize;
+  dom.wmColor.value = state.wm.color;
+  dom.wmColorHex.value = state.wm.color.toUpperCase();
+  dom.wmOpacity.value = Math.round(state.wm.opacity * 100);
+  dom.wmRotation.value = state.wm.rotation;
+  dom.wmSpacingX.value = state.wm.spacingX;
+  dom.wmSpacingY.value = state.wm.spacingY;
+
+  // Tile toggle
+  if (state.wm.tiled) {
+    dom.toggleTile.classList.add('on');
+    dom.tileSettings.style.display = '';
+    dom.singleSettings.style.display = 'none';
+  } else {
+    dom.toggleTile.classList.remove('on');
+    dom.tileSettings.style.display = 'none';
+    dom.singleSettings.style.display = '';
+  }
+
+  // Position grid
+  dom.positionGrid.querySelectorAll('.pos-cell').forEach(cell => {
+    cell.classList.toggle('active', cell.dataset.pos === state.wm.position);
+  });
+
+  // Value labels
+  updateValueLabels();
+}
+
+function saveSettings() {
+  try {
+    localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(state.wm));
+  } catch(e) { /* quota exceeded, ignore */ }
+}
+
+function updateValueLabels() {
+  dom.valSize.textContent = state.wm.fontSize + 'px';
+  dom.valOpacity.textContent = state.wm.opacity.toFixed(2);
+  dom.valRotation.textContent = state.wm.rotation + '°';
+  dom.valSpacingX.textContent = state.wm.spacingX + 'px';
+  dom.valSpacingY.textContent = state.wm.spacingY + 'px';
+}
+
+// ============================================================
+//  EVENTS
+// ============================================================
+function bindEvents() {
+  // Upload
+  dom.uploadZone.addEventListener('click', () => dom.fileInput.click());
+  dom.fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+
+  // Drag & Drop on upload zone
+  dom.uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); dom.uploadZone.classList.add('drag-over'); });
+  dom.uploadZone.addEventListener('dragleave', () => dom.uploadZone.classList.remove('drag-over'));
+  dom.uploadZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dom.uploadZone.classList.remove('drag-over');
+    handleFiles(e.dataTransfer.files);
+  });
+
+  // Drag & Drop on main preview area
+  dom.previewContainer.addEventListener('dragover', (e) => { e.preventDefault(); });
+  dom.previewContainer.addEventListener('drop', (e) => {
+    e.preventDefault();
+    handleFiles(e.dataTransfer.files);
+  });
+
+  // Watermark controls
+  dom.wmText.addEventListener('input', () => {
+    state.wm.text = dom.wmText.value;
+    saveSettings();
+    refreshPreview();
+  });
+  dom.wmFont.addEventListener('change', () => {
+    state.wm.font = dom.wmFont.value;
+    saveSettings();
+    refreshPreview();
+  });
+  dom.wmSize.addEventListener('input', () => {
+    state.wm.fontSize = parseInt(dom.wmSize.value);
+    updateValueLabels();
+    saveSettings();
+    refreshPreview();
+  });
+  dom.wmColor.addEventListener('input', () => {
+    state.wm.color = dom.wmColor.value;
+    dom.wmColorHex.value = dom.wmColor.value.toUpperCase();
+    saveSettings();
+    refreshPreview();
+  });
+  dom.wmColorHex.addEventListener('input', () => {
+    const val = dom.wmColorHex.value.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+      state.wm.color = val;
+      dom.wmColor.value = val;
+    }
+    saveSettings();
+    refreshPreview();
+  });
+  dom.wmColorHex.addEventListener('blur', () => {
+    if (!/^#[0-9a-fA-F]{6}$/.test(dom.wmColorHex.value.trim())) {
+      dom.wmColorHex.value = state.wm.color.toUpperCase();
+    }
+  });
+  dom.wmOpacity.addEventListener('input', () => {
+    state.wm.opacity = parseInt(dom.wmOpacity.value) / 100;
+    updateValueLabels();
+    saveSettings();
+    refreshPreview();
+  });
+  dom.wmRotation.addEventListener('input', () => {
+    state.wm.rotation = parseInt(dom.wmRotation.value);
+    updateValueLabels();
+    saveSettings();
+    refreshPreview();
+  });
+  dom.toggleTile.addEventListener('click', () => {
+    state.wm.tiled = !state.wm.tiled;
+    if (state.wm.tiled) {
+      dom.toggleTile.classList.add('on');
+      dom.tileSettings.style.display = '';
+      dom.singleSettings.style.display = 'none';
+    } else {
+      dom.toggleTile.classList.remove('on');
+      dom.tileSettings.style.display = 'none';
+      dom.singleSettings.style.display = '';
+    }
+    saveSettings();
+    refreshPreview();
+  });
+  dom.wmSpacingX.addEventListener('input', () => {
+    state.wm.spacingX = parseInt(dom.wmSpacingX.value);
+    updateValueLabels();
+    saveSettings();
+    refreshPreview();
+  });
+  dom.wmSpacingY.addEventListener('input', () => {
+    state.wm.spacingY = parseInt(dom.wmSpacingY.value);
+    updateValueLabels();
+    saveSettings();
+    refreshPreview();
+  });
+
+  // Position grid
+  dom.positionGrid.addEventListener('click', (e) => {
+    const cell = e.target.closest('.pos-cell');
+    if (!cell) return;
+    dom.positionGrid.querySelectorAll('.pos-cell').forEach(c => c.classList.remove('active'));
+    cell.classList.add('active');
+    state.wm.position = cell.dataset.pos;
+    saveSettings();
+    refreshPreview();
+  });
+
+  // Preview toggle (original vs watermarked)
+  dom.btnTogglePreview.addEventListener('click', () => {
+    state.showOriginal = !state.showOriginal;
+    dom.btnTogglePreview.textContent = state.showOriginal ? '查看水印效果' : '查看原图';
+    refreshPreview();
+  });
+
+  // Download
+  dom.btnDownload.addEventListener('click', downloadAll);
+
+  // Reset
+  dom.btnReset.addEventListener('click', () => {
+    if (state.images.length === 0) return;
+    if (confirm('确定要清空所有图片和设置吗？此操作不可撤销。')) {
+      resetAll();
+    }
+  });
+
+  // Save template
+  dom.btnSaveTemplate.addEventListener('click', saveAsTemplate);
+
+  // Keyboard shortcut
+  document.addEventListener('keydown', (e) => {
+    // Ctrl/Cmd + Enter to download
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && state.images.length > 0) {
+      e.preventDefault();
+      downloadAll();
+    }
+    // Left/Right arrow to switch images
+    if (e.key === 'ArrowLeft' && state.activeIndex > 0) {
+      e.preventDefault();
+      selectImage(state.activeIndex - 1);
+    }
+    if (e.key === 'ArrowRight' && state.activeIndex < state.images.length - 1) {
+      e.preventDefault();
+      selectImage(state.activeIndex + 1);
+    }
+  });
+}
+
+// ============================================================
+//  IMAGE HANDLING
+// ============================================================
+async function handleFiles(fileList) {
+  const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+
+  if (files.length === 0) {
+    toast('请选择图片文件', 'error');
+    return;
+  }
+
+  dom.statusInfo.textContent = `正在加载 ${files.length} 张图片...`;
+
+  const newImages = [];
+  for (const file of files) {
+    try {
+      const dataUrl = await readFileAsDataURL(file);
+      const img = await loadImage(dataUrl);
+      newImages.push({
+        id: generateId(),
+        file: file,
+        name: file.name,
+        width: img.naturalWidth,
+        height: img.naturalHeight,
+        format: getImageFormat(file),
+        dataUrl: dataUrl,
+      });
+    } catch(err) {
+      console.error('Failed to load image:', file.name, err);
+    }
+  }
+
+  state.images.push(...newImages);
+
+  if (state.images.length === newImages.length) {
+    // First batch
+    state.activeIndex = 0;
+  }
+
+  updateUI();
+  renderFileList();
+  renderThumbnailStrip();
+  refreshPreview();
+  dom.statusInfo.textContent = `已加载 ${state.images.length} 张图片`;
+  toast(`成功加载 ${newImages.length} 张图片`, 'success');
+}
+
+function readFileAsDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+function getImageFormat(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (ext === 'png') return 'png';
+  if (ext === 'webp') return 'webp';
+  return 'jpeg';
+}
+
+function generateId() {
+  return 'img_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+}
+
+function selectImage(index) {
+  if (index < 0 || index >= state.images.length) return;
+  state.activeIndex = index;
+  state.showOriginal = false;
+  dom.btnTogglePreview.textContent = '查看原图';
+  updateUI();
+  renderFileList();
+  renderThumbnailStrip();
+  refreshPreview();
+}
+
+function removeImage(index) {
+  const removed = state.images[index];
+  state.images.splice(index, 1);
+  if (state.activeIndex >= state.images.length) {
+    state.activeIndex = Math.max(0, state.images.length - 1);
+  }
+  updateUI();
+  renderFileList();
+  renderThumbnailStrip();
+  refreshPreview();
+  dom.statusInfo.textContent = `已移除「${removed.name}」，剩余 ${state.images.length} 张`;
+}
+
+function resetAll() {
+  state.images = [];
+  state.activeIndex = 0;
+  state.showOriginal = false;
+  dom.btnTogglePreview.textContent = '查看原图';
+  updateUI();
+  renderFileList();
+  renderThumbnailStrip();
+  refreshPreview();
+  dom.statusInfo.textContent = '准备就绪';
+}
+
+// ============================================================
+//  RENDER UI
+// ============================================================
+function updateUI() {
+  const hasImages = state.images.length > 0;
+  dom.btnDownload.disabled = !hasImages;
+  dom.btnTogglePreview.disabled = !hasImages;
+  dom.placeholder.style.display = hasImages ? 'none' : '';
+  dom.previewWrapper.style.display = hasImages ? '' : 'none';
+  dom.fileCount.textContent = hasImages ? `共 ${state.images.length} 张图片` : '';
+}
+
+function renderFileList() {
+  if (state.images.length === 0) {
+    dom.fileList.innerHTML = '';
+    return;
+  }
+
+  dom.fileList.innerHTML = state.images.map((img, i) => `
+    <div class="file-item${i === state.activeIndex ? ' active' : ''}"
+         onclick="selectImage(${i})" title="${escapeHtml(img.name)}">
+      <img src="${img.dataUrl}" alt="${escapeHtml(img.name)}" loading="lazy">
+      <button class="remove-btn" onclick="event.stopPropagation(); removeImage(${i})" title="移除">✕</button>
+    </div>
+  `).join('');
+}
+
+function renderThumbnailStrip() {
+  if (state.images.length === 0) {
+    dom.thumbnailStrip.innerHTML = '<span style="font-size:0.8rem;color:var(--text-dim);white-space:nowrap;">暂无图片</span>';
+    return;
+  }
+
+  dom.thumbnailStrip.innerHTML = state.images.map((img, i) => `
+    <div class="thumb-item${i === state.activeIndex ? ' active' : ''}"
+         onclick="selectImage(${i})" title="${escapeHtml(img.name)}">
+      <img src="${img.dataUrl}" alt="" loading="lazy">
+    </div>
+  `).join('');
+}
+
+// ============================================================
+//  WATERMARK RENDERING ENGINE
+// ============================================================
+
+/**
+ * Render watermark onto an image and return the result canvas.
+ * This is the core rendering function — used for both preview and batch export.
+ */
+function renderWatermark(imageDataUrl, wmConfig, targetWidth, targetHeight) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      // Create canvas at original (or specified) resolution
+      const cw = targetWidth || img.naturalWidth;
+      const ch = targetHeight || img.naturalHeight;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+
+      // Enable high-quality image smoothing
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+
+      // Draw original image scaled to canvas size
+      ctx.drawImage(img, 0, 0, cw, ch);
+
+      // Apply watermark
+      drawWatermarkText(ctx, cw, ch, wmConfig);
+
+      resolve(canvas);
+    };
+    img.src = imageDataUrl;
+  });
+}
+
+function drawWatermarkText(ctx, canvasWidth, canvasHeight, wm) {
+  ctx.save();
+  ctx.globalAlpha = wm.opacity;
+  ctx.fillStyle = wm.color;
+  ctx.font = `${wm.fontSize}px "${wm.font.split(',')[0].replace(/"/g, '')}", ${wm.font}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  if (wm.tiled) {
+    drawTiledWatermark(ctx, canvasWidth, canvasHeight, wm);
+  } else {
+    drawSingleWatermark(ctx, canvasWidth, canvasHeight, wm);
+  }
+
+  ctx.restore();
+}
+
+function drawTiledWatermark(ctx, cw, ch, wm) {
+  const metrics = ctx.measureText(wm.text);
+  const textWidth = metrics.width;
+  const textHeight = wm.fontSize;
+
+  // Add padding to ensure edge coverage after rotation
+  const padding = Math.max(textWidth, textHeight) * 1.5;
+  const startX = -padding;
+  const startY = -padding;
+  const endX = cw + padding;
+  const endY = ch + padding;
+
+  for (let y = startY; y < endY; y += wm.spacingY) {
+    for (let x = startX; x < endX; x += wm.spacingX) {
+      ctx.save();
+      ctx.translate(x + textWidth / 2, y + textHeight / 2);
+      ctx.rotate((wm.rotation * Math.PI) / 180);
+      ctx.fillText(wm.text, 0, 0);
+      ctx.restore();
+    }
+  }
+}
+
+function drawSingleWatermark(ctx, cw, ch, wm) {
+  // 9-grid position mapping (fraction of canvas dimensions)
+  const posMap = {
+    topLeft:       { x: cw * 0.15, y: ch * 0.12 },
+    topCenter:     { x: cw * 0.50, y: ch * 0.12 },
+    topRight:      { x: cw * 0.85, y: ch * 0.12 },
+    centerLeft:    { x: cw * 0.15, y: ch * 0.50 },
+    center:        { x: cw * 0.50, y: ch * 0.50 },
+    centerRight:   { x: cw * 0.85, y: ch * 0.50 },
+    bottomLeft:    { x: cw * 0.15, y: ch * 0.88 },
+    bottomCenter:  { x: cw * 0.50, y: ch * 0.88 },
+    bottomRight:   { x: cw * 0.85, y: ch * 0.88 },
+  };
+
+  const pos = posMap[wm.position] || posMap.center;
+
+  ctx.save();
+  ctx.translate(pos.x, pos.y);
+  ctx.rotate((wm.rotation * Math.PI) / 180);
+  ctx.fillText(wm.text, 0, 0);
+  ctx.restore();
+}
+
+// ============================================================
+//  PREVIEW
+// ============================================================
+let previewTimeout = null;
+
+function refreshPreview() {
+  // Debounce: avoid excessive rendering while user drags sliders
+  if (previewTimeout) clearTimeout(previewTimeout);
+  previewTimeout = setTimeout(() => doRefreshPreview(), 80);
+}
+
+async function doRefreshPreview() {
+  if (state.images.length === 0) {
+    dom.previewCanvas.style.display = 'none';
+    return;
+  }
+
+  const img = state.images[state.activeIndex];
+  if (!img) return;
+
+  dom.previewCanvas.style.display = '';
+
+  if (state.showOriginal) {
+    // Show original image without watermark
+    const origImg = await loadImage(img.dataUrl);
+    dom.previewCanvas.width = origImg.naturalWidth;
+    dom.previewCanvas.height = origImg.naturalHeight;
+    const ctx = dom.previewCanvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.clearRect(0, 0, dom.previewCanvas.width, dom.previewCanvas.height);
+    ctx.drawImage(origImg, 0, 0);
+  } else {
+    // Render with watermark
+    const result = await renderWatermark(img.dataUrl, state.wm);
+    dom.previewCanvas.width = result.width;
+    dom.previewCanvas.height = result.height;
+    const ctx = dom.previewCanvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.clearRect(0, 0, result.width, result.height);
+    ctx.drawImage(result, 0, 0);
+  }
+}
+
+// ============================================================
+//  BATCH PROCESSING + DOWNLOAD
+// ============================================================
+async function downloadAll() {
+  if (state.images.length === 0 || state.processing) return;
+
+  state.processing = true;
+  dom.btnDownload.disabled = true;
+
+  const total = state.images.length;
+  dom.statusInfo.innerHTML = `正在处理 0 / ${total} 张... <div class="progress-bar-wrap"><div class="progress-bar-fill" id="progressBar" style="width:0%"></div></div>`;
+
+  const progressBar = $('#progressBar');
+  const zip = new JSZip();
+
+  for (let i = 0; i < total; i++) {
+    const img = state.images[i];
+
+    try {
+      const resultCanvas = await renderWatermark(img.dataUrl, state.wm);
+
+      // Convert canvas to blob with lossless quality
+      const blob = await canvasToBlob(resultCanvas, img.format);
+
+      // Determine filename
+      const dotIndex = img.name.lastIndexOf('.');
+      const baseName = dotIndex > 0 ? img.name.slice(0, dotIndex) : img.name;
+      const ext = img.format === 'jpeg' ? 'jpg' : img.format;
+      const fileName = `watermarked_${baseName}.${ext}`;
+
+      zip.file(fileName, blob);
+    } catch(err) {
+      console.error('Failed to process:', img.name, err);
+    }
+
+    // Update progress
+    const pct = Math.round(((i + 1) / total) * 100);
+    progressBar.style.width = pct + '%';
+    dom.statusInfo.innerHTML = `正在处理 ${i + 1} / ${total} 张... <div class="progress-bar-wrap"><div class="progress-bar-fill" style="width:${pct}%"></div></div>`;
+  }
+
+  // Generate and download ZIP
+  try {
+    dom.statusInfo.innerHTML = `正在打包下载...`;
+    const zipBlob = await zip.generateAsync({
+      type: 'blob',
+      compression: 'STORE',  // No compression to preserve quality
+    }, (meta) => {
+      dom.statusInfo.innerHTML = `正在打包... ${meta.percent.toFixed(0)}%`;
+    });
+
+    const timestamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    saveAs(zipBlob, `水印图片_${timestamp}.zip`);
+
+    dom.statusInfo.textContent = `✅ 已完成！${total} 张图片已加水印并打包下载`;
+    toast(`下载完成！共 ${total} 张图片`, 'success');
+  } catch(err) {
+    console.error('ZIP generation failed:', err);
+    dom.statusInfo.textContent = '打包失败，请重试';
+    toast('下载失败，请重试', 'error');
+  }
+
+  state.processing = false;
+  dom.btnDownload.disabled = false;
+}
+
+function canvasToBlob(canvas, format) {
+  return new Promise((resolve, reject) => {
+    if (format === 'png') {
+      canvas.toBlob(blob => {
+        if (blob) resolve(blob);
+        else reject(new Error('PNG blob failed'));
+      }, 'image/png');
+    } else if (format === 'webp') {
+      canvas.toBlob(blob => {
+        if (blob) resolve(blob);
+        else reject(new Error('WebP blob failed'));
+      }, 'image/webp', 1.0);
+    } else {
+      // JPEG at quality 1.0 (lossless as possible)
+      canvas.toBlob(blob => {
+        if (blob) resolve(blob);
+        else reject(new Error('JPEG blob failed'));
+      }, 'image/jpeg', 1.0);
+    }
+  });
+}
+
+// ============================================================
+//  TEMPLATES
+// ============================================================
+function saveAsTemplate() {
+  const name = prompt('请输入模板名称：', `水印模板 ${state.templates.length + 1}`);
+  if (!name || !name.trim()) return;
+
+  const template = {
+    id: generateId(),
+    name: name.trim(),
+    config: { ...state.wm },
+    createdAt: Date.now(),
+  };
+
+  // Avoid duplicate names
+  const existing = state.templates.findIndex(t => t.name === template.name);
+  if (existing >= 0) {
+    if (!confirm(`模板「${template.name}」已存在，是否覆盖？`)) return;
+    state.templates[existing] = template;
+  } else {
+    state.templates.push(template);
+  }
+
+  saveTemplates();
+  renderTemplates();
+  toast(`模板「${template.name}」已保存`, 'success');
+}
+
+function loadTemplate(id) {
+  const template = state.templates.find(t => t.id === id);
+  if (!template) return;
+
+  Object.assign(state.wm, template.config);
+  syncSettingsToUI();
+  refreshPreview();
+  toast(`已加载模板「${template.name}」`, 'success');
+}
+
+function deleteTemplate(id) {
+  const template = state.templates.find(t => t.id === id);
+  if (!template) return;
+
+  if (!confirm(`确定删除模板「${template.name}」？`)) return;
+
+  state.templates = state.templates.filter(t => t.id !== id);
+  saveTemplates();
+  renderTemplates();
+  toast(`模板「${template.name}」已删除`);
+}
+
+function saveTemplates() {
+  try {
+    localStorage.setItem(STORAGE_KEY_TEMPLATES, JSON.stringify(state.templates));
+  } catch(e) {
+    toast('保存模板失败，存储空间不足', 'error');
+  }
+}
+
+function renderTemplates() {
+  if (state.templates.length === 0) {
+    dom.templateList.innerHTML = '<div class="empty-state" style="padding:16px;font-size:0.82rem;">暂无保存的模板</div>';
+    return;
+  }
+
+  dom.templateList.innerHTML = state.templates.map(t => `
+    <div class="template-item" onclick="loadTemplate('${t.id}')">
+      <span class="name">${escapeHtml(t.name)}</span>
+      <span class="actions">
+        <button class="btn btn-danger" onclick="event.stopPropagation();deleteTemplate('${t.id}')" title="删除">删除</button>
+      </span>
+    </div>
+  `).join('');
+}
+
+// ============================================================
+//  UTILS
+// ============================================================
+function toast(message, type = '') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = message;
+  dom.toastContainer.appendChild(el);
+
+  // Auto-remove after animation
+  setTimeout(() => {
+    if (el.parentNode) el.parentNode.removeChild(el);
+  }, 2500);
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// ============================================================
+//  START
+// ============================================================
+init();
+</script>
+
+</body>
+</html>
